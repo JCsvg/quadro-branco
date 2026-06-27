@@ -12,7 +12,7 @@
 ///   {"tipo": "sair"}
 ///
 /// Coordenador -> Cliente(s):
-///   {"tipo": "sync", "membroId": "...", "objetos": [...], "membros": [{"id":..., "nome":..., "ip":..., "porta":...}]}
+///   {"tipo": "sync", "membroId": "...", "coordenadorId": "...", "objetos": [...], "membros": [{"id":..., "nome":..., "ip":..., "porta":...}], "locks": [{"objetoId":..., "donoId":..., "lamport":...}], "lamportAtual": 7}
 ///   {"tipo": "membroEntrou", "membro": {"id":..., "nome":..., "ip":..., "porta":...}}
 ///   {"tipo": "membroSaiu", "membroId": "..."}
 ///
@@ -24,6 +24,11 @@
 ///   {"tipo": "remover", "objetoId": "..."}
 ///   {"tipo": "selecionar", "objetoId": "...", "clienteId": "...", "lamport": 5}
 ///   {"tipo": "desselecionar", "objetoId": "...", "clienteId": "...", "lamport": 6}
+///
+/// Novo Coordenador (eleito) -> os membros que já conhecia pela malha,
+/// anunciando o novo endereço pra todos reconectarem o vínculo de
+/// entrar/sair/sync (ver `services/coordnator_client.dart`, eleição):
+///   {"tipo": "novoCoordenador", "coordenadorId": "...", "ip": "...", "porta": 5002}
 ///
 /// `selecionar`/`desselecionar` carregam um timestamp lógico de Lamport
 /// (`lamport`) + o id de quem mandou, pra cada peer conseguir desempatar de
@@ -152,12 +157,17 @@ BoardMessage decodificarMensagem(String linha) {
     case 'sync':
       return SyncMsg(
         membroId: _exigir(json, 'membroId') as String,
+        coordenadorId: _exigir(json, 'coordenadorId') as String,
         objetos: (_exigir(json, 'objetos') as List)
             .map((o) => BoardObject.fromJson(o as Map<String, dynamic>))
             .toList(),
         membros: (_exigir(json, 'membros') as List)
             .map((m) => MembroInfo.fromJson(m as Map<String, dynamic>))
             .toList(),
+        locks: ((json['locks'] as List?) ?? const [])
+            .map((l) => LockInfoMsg.fromJson(l as Map<String, dynamic>))
+            .toList(),
+        lamportAtual: json['lamportAtual'] as int? ?? 0,
       );
     case 'membroEntrou':
       return MembroEntrouMsg(
@@ -167,6 +177,12 @@ BoardMessage decodificarMensagem(String linha) {
       );
     case 'membroSaiu':
       return MembroSaiuMsg(membroId: _exigir(json, 'membroId') as String);
+    case 'novoCoordenador':
+      return NovoCoordenadorMsg(
+        coordenadorId: _exigir(json, 'coordenadorId') as String,
+        ip: _exigir(json, 'ip') as String,
+        porta: _exigir(json, 'porta') as int,
+      );
     case 'ok':
       return const OkMsg();
     case 'erro':
@@ -333,18 +349,63 @@ class RemoverMsg extends BoardMessage {
   Map<String, dynamic> toJson() => {'tipo': tipo, 'objetoId': objetoId};
 }
 
+/// Item da tabela de locks dentro de um [SyncMsg] — quem está com
+/// [objetoId] selecionado, e com qual `lamport` essa seleção foi decidida.
+/// Sem isso, um cliente que (re)entra começa com a tabela de locks vazia e
+/// pode achar que um objeto travado por outro está livre (ver
+/// `.obsidian/conn-client/exclusao-mutua-lamport.md`).
+class LockInfoMsg {
+  const LockInfoMsg({
+    required this.objetoId,
+    required this.donoId,
+    required this.lamport,
+  });
+
+  final String objetoId;
+  final String donoId;
+  final int lamport;
+
+  factory LockInfoMsg.fromJson(Map<String, dynamic> json) => LockInfoMsg(
+    objetoId: json['objetoId'] as String,
+    donoId: json['donoId'] as String,
+    lamport: json['lamport'] as int,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'objetoId': objetoId,
+    'donoId': donoId,
+    'lamport': lamport,
+  };
+}
+
 // ---- Coordenador -> Cliente(s) --------------------------------------------
 
 class SyncMsg extends BoardMessage {
   SyncMsg({
     required this.membroId,
+    required this.coordenadorId,
     required this.objetos,
     required this.membros,
+    this.locks = const [],
+    this.lamportAtual = 0,
   });
 
   final String membroId;
+
+  /// Id de quem é o Coordenador da sala — pra todo mundo saber quem mostrar
+  /// com a coroa no painel de participantes (ver `members_painel.dart`).
+  final String coordenadorId;
   final List<BoardObject> objetos;
   final List<MembroInfo> membros;
+
+  /// Tabela de locks de seleção no momento do sync — ver [LockInfoMsg].
+  final List<LockInfoMsg> locks;
+
+  /// Relógio de Lamport de quem mandou o sync. Quem recebe precisa
+  /// `observar` esse valor pra não começar "atrasado" — um relógio zerado
+  /// faria qualquer seleção nova parecer mais antiga que travas já
+  /// existentes, fazendo o recém-chegado vencer disputas que não devia.
+  final int lamportAtual;
 
   @override
   String get tipo => 'sync';
@@ -353,8 +414,11 @@ class SyncMsg extends BoardMessage {
   Map<String, dynamic> toJson() => {
     'tipo': tipo,
     'membroId': membroId,
+    'coordenadorId': coordenadorId,
     'objetos': objetos.map((o) => o.toJson()).toList(),
     'membros': membros.map((m) => m.toJson()).toList(),
+    'locks': locks.map((l) => l.toJson()).toList(),
+    'lamportAtual': lamportAtual,
   };
 }
 
@@ -380,6 +444,32 @@ class MembroSaiuMsg extends BoardMessage {
 
   @override
   Map<String, dynamic> toJson() => {'tipo': tipo, 'membroId': membroId};
+}
+
+/// Mandado pelo membro recém-eleito Coordenador (ver eleição em
+/// `coordnator_client.dart`) direto pros peers que já conhecia pela malha —
+/// não tem mais um Coordenador antigo vivo pra centralizar esse aviso.
+class NovoCoordenadorMsg extends BoardMessage {
+  NovoCoordenadorMsg({
+    required this.coordenadorId,
+    required this.ip,
+    required this.porta,
+  });
+
+  final String coordenadorId;
+  final String ip;
+  final int porta;
+
+  @override
+  String get tipo => 'novoCoordenador';
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'tipo': tipo,
+    'coordenadorId': coordenadorId,
+    'ip': ip,
+    'porta': porta,
+  };
 }
 
 // ---- Comuns ----------------------------------------------------------------

@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:sdwb/core/network/tcp_client.dart';
 import 'package:sdwb/core/protocol/message.dart';
+import 'package:sdwb/services/name_service_client.dart';
 import 'package:sdwb/services/sala_conexao.dart';
 import 'package:sdwb/state/board_state.dart';
 
@@ -26,30 +27,57 @@ class _MembroConectado {
 }
 
 class CoordinatorServer extends SalaConexao {
-  CoordinatorServer({required this.boardState, required String meuId})
-    : _meuId = meuId;
+  CoordinatorServer({
+    required this.boardState,
+    required String meuId,
+    required this.meuNome,
+    required this.nomeSala,
+  }) : _meuId = meuId;
 
   final BoardState boardState;
   final String _meuId;
+  final String meuNome;
+
+  /// Nome da sala no Serviço de Nomes — usado pra manter a contagem de
+  /// `ativos` atualizada e remover o registro quando a sala fecha.
+  final String nomeSala;
 
   ServerSocket? _servidor;
+  late MembroInfo _meuInfo;
   final Map<String, _MembroConectado> _membros = {};
+  final List<String> _notificacoes = [];
 
   @override
   String get meuId => _meuId;
+
+  /// O Coordenador é sempre o Coordenador — não muda até existir eleição.
+  @override
+  String get coordenadorId => _meuId;
 
   /// Porta onde o Coordenador está escutando — só disponível depois de
   /// [iniciar]. É o valor que vai pro Serviço de Nomes.
   int get porta => _servidor!.port;
 
   @override
-  List<MembroInfo> get membros =>
-      _membros.values.map((m) => m.info).toList(growable: false);
+  List<MembroInfo> get membros => [
+    _meuInfo,
+    ..._membros.values.map((m) => m.info),
+  ];
+
+  @override
+  List<String> get notificacoes => List.unmodifiable(_notificacoes);
 
   /// Sobe o `ServerSocket`. Se [porta] for 0 (padrão), o sistema escolhe
   /// uma porta livre automaticamente.
   Future<void> iniciar({int porta = 0}) async {
     _servidor = await ServerSocket.bind(InternetAddress.anyIPv4, porta);
+    final ip = await TcpClient.ipLocal();
+    _meuInfo = MembroInfo(
+      id: _meuId,
+      nome: meuNome,
+      ip: ip,
+      porta: _servidor!.port,
+    );
     _servidor!.listen(_aoConectar);
 
     // O Coordenador também é um peer na malha: quando o usuário deste nó
@@ -114,13 +142,18 @@ class CoordinatorServer extends SalaConexao {
       codificarMensagem(
         SyncMsg(
           membroId: info.id,
+          coordenadorId: coordenadorId,
           objetos: boardState.objetos,
           membros: membros,
+          locks: boardState.locksParaSync,
+          lamportAtual: boardState.relogio.valor,
         ),
       ),
     );
 
     _broadcastExceto(info.id, MembroEntrouMsg(membro: info));
+    _notificacoes.add('${info.nome} entrou na sala');
+    _atualizarContagemNoServicoDeNomes();
     notifyListeners();
   }
 
@@ -129,7 +162,31 @@ class CoordinatorServer extends SalaConexao {
     final removido = _membros.remove(id);
     if (removido != null) {
       _broadcastExceto(id, MembroSaiuMsg(membroId: id));
+      _notificacoes.add('${removido.info.nome} saiu da sala');
+      boardState.liberarLocksDe(id);
+      _atualizarContagemNoServicoDeNomes();
       notifyListeners();
+    }
+  }
+
+  /// Re-registra a sala com a contagem atual de membros — chamado a cada
+  /// entrada/saída, pra `view_screen.dart` mostrar o número certo.
+  Future<void> _atualizarContagemNoServicoDeNomes() async {
+    try {
+      final nameService = await NameServiceClient.conectarAutomatico();
+      try {
+        await nameService.registrar(
+          nome: nomeSala,
+          ip: _meuInfo.ip,
+          porta: _meuInfo.porta,
+          ativos: membros.length,
+        );
+      } finally {
+        await nameService.fechar();
+      }
+    } catch (_) {
+      // Serviço de Nomes pode estar temporariamente inacessível — a
+      // contagem só fica desatualizada, não é crítico.
     }
   }
 
@@ -146,11 +203,21 @@ class CoordinatorServer extends SalaConexao {
   bool _encerrado = false;
 
   /// Encerra o servidor e todas as conexões — usado quando o cliente que
-  /// criou a sala sai (nesse ponto, sem eleição implementada ainda, a sala
-  /// fica indisponível pra novos membros).
+  /// criou a sala sai.
+  ///
+  /// Se ainda tinha membros, **não remove a sala do Serviço de Nomes** —
+  /// destruir as conexões dispara a eleição em cada um deles (ver
+  /// `coordnator_client.dart`), e é o vencedor quem vai re-registrar a sala
+  /// com o endereço novo. Se removêssemos aqui, haveria uma corrida real
+  /// entre esse `remover` e o `registrar` do novo Coordenador — dependendo
+  /// de qual chegasse depois no Serviço de Nomes, a sala podia desaparecer
+  /// da lista mesmo com gente ainda dentro (bug visto em produção).
+  /// Só remove de verdade se não tinha mais ninguém pra eleger.
   Future<void> encerrar() async {
     if (_encerrado) return;
     _encerrado = true;
+
+    final tinhaMembros = _membros.isNotEmpty;
 
     for (final m in _membros.values) {
       await m.sub?.cancel();
@@ -158,6 +225,20 @@ class CoordinatorServer extends SalaConexao {
     }
     _membros.clear();
     await _servidor?.close();
+
+    if (tinhaMembros) return;
+
+    try {
+      final nameService = await NameServiceClient.conectarAutomatico();
+      try {
+        await nameService.remover(nomeSala);
+      } finally {
+        await nameService.fechar();
+      }
+    } catch (_) {
+      // Serviço de Nomes pode estar inacessível — a sala fica "fantasma"
+      // até alguém tentar entrar e falhar, mas não impede o cliente de sair.
+    }
   }
 }
 

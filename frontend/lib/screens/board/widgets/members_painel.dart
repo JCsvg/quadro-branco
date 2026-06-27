@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 class Participante {
   final String nome;
   final Color cor;
   final bool isVoce;
   final bool ativo;
+  final bool isCoordenador;
 
   const Participante({
     required this.nome,
     required this.cor,
     this.isVoce = false,
     this.ativo = true,
+    this.isCoordenador = false,
   });
 
   String get iniciais {
@@ -53,12 +56,28 @@ class MembersPainel extends StatelessWidget {
           for (final p in participantes)
             ListTile(
               dense: true,
-              leading: CircleAvatar(
-                backgroundColor: p.cor,
-                child: Text(
-                  p.iniciais,
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                ),
+              leading: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  CircleAvatar(
+                    backgroundColor: p.cor,
+                    child: Text(
+                      p.iniciais,
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                  if (p.isCoordenador)
+                    Positioned(
+                      top: -6,
+                      right: -4,
+                      child: Icon(
+                        Symbols.crown,
+                        fill: 1,
+                        size: 16,
+                        color: Colors.amber[700],
+                      ),
+                    ),
+                ],
               ),
               title: Text(p.nome),
               subtitle: p.isVoce

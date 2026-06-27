@@ -4,14 +4,17 @@ Mensagens são JSON delimitado por '\\n' (uma por linha), combinando com o
 lado Dart que lê o socket como stream de linhas.
 
 Cliente -> Serviço:
-    {"tipo": "registrar", "nome": "sala1", "ip": "192.168.0.2", "porta": 9001}
+    {"tipo": "registrar", "nome": "sala1", "ip": "192.168.0.2", "porta": 9001, "ativos": 1}
     {"tipo": "listar"}
     {"tipo": "remover", "nome": "sala1"}
 
 Serviço -> Cliente:
     {"tipo": "ok"}
-    {"tipo": "salas", "salas": [{"nome": ..., "ip": ..., "porta": ...}]}
+    {"tipo": "salas", "salas": [{"nome": ..., "ip": ..., "porta": ..., "ativos": ...}]}
     {"tipo": "erro", "mensagem": "..."}
+
+`ativos` em `registrar` é opcional (default 0) — mantém compatibilidade com
+clientes antigos que não mandam esse campo.
 """
 from __future__ import annotations
 
@@ -65,7 +68,8 @@ def tratar(msg: dict, catalogo: Catalogo) -> dict:
             nome = str(_exigir(msg, "nome"))
             ip = str(_exigir(msg, "ip"))
             porta = int(_exigir(msg, "porta"))
-            catalogo.registrar(nome, ip, porta)
+            ativos = int(msg.get("ativos", 0))
+            catalogo.registrar(nome, ip, porta, ativos)
             return {"tipo": "ok"}
         if tipo == "listar":
             salas = [s.para_dict() for s in catalogo.listar()]

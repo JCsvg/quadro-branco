@@ -51,6 +51,19 @@ class BoardState extends ChangeNotifier {
 
   bool souDonoDe(String objetoId) => donoDe(objetoId) == meuClienteId;
 
+  /// Tabela de locks atual, no formato que vai num [SyncMsg] — pra quem
+  /// (re)entra na sala já saber o que está travado e por quem, em vez de
+  /// começar com a tabela vazia (ver `_receberSync`).
+  List<LockInfoMsg> get locksParaSync => _locks.entries
+      .map(
+        (e) => LockInfoMsg(
+          objetoId: e.key,
+          donoId: e.value.donoId,
+          lamport: e.value.lamport,
+        ),
+      )
+      .toList();
+
   void _enviar(BoardMessage mensagem) => onEnviar?.call(mensagem);
 
   // ---- Ações locais (o usuário deste cliente fez algo na UI) -------------
@@ -120,6 +133,26 @@ class BoardState extends ChangeNotifier {
     _objetos.remove(objetoId);
     _locks.remove(objetoId);
     _enviar(RemoverMsg(objetoId: objetoId));
+    notifyListeners();
+  }
+
+  /// Libera qualquer objeto travado por [donoId] — chamado sempre que um
+  /// membro sai da sala (de propósito ou porque a conexão caiu), pra um
+  /// objeto não ficar selecionado pra sempre por alguém que já foi embora.
+  /// Cada peer chama isso na própria cópia ao saber que o membro saiu (via
+  /// `MembroSaiuMsg` ou na queda do Coordenador) — não precisa de mensagem
+  /// de rede extra, é derivado do mesmo evento de membresia que todo mundo
+  /// já recebe.
+  void liberarLocksDe(String donoId) {
+    final travados = _locks.entries
+        .where((e) => e.value.donoId == donoId)
+        .map((e) => e.key)
+        .toList();
+    if (travados.isEmpty) return;
+
+    for (final objetoId in travados) {
+      _locks.remove(objetoId);
+    }
     notifyListeners();
   }
 
@@ -195,6 +228,20 @@ class BoardState extends ChangeNotifier {
     _objetos
       ..clear()
       ..addEntries(mensagem.objetos.map((o) => MapEntry(o.id, o)));
-    _locks.clear();
+    _locks
+      ..clear()
+      ..addEntries(
+        mensagem.locks.map(
+          (l) => MapEntry(
+            l.objetoId,
+            LockInfo(donoId: l.donoId, lamport: l.lamport),
+          ),
+        ),
+      );
+    // Sem isso, o relógio deste cliente começaria do zero e suas próximas
+    // seleções pareceriam "mais antigas" que travas já existentes, fazendo
+    // ele ganhar disputas que não devia (ver
+    // `.obsidian/conn-client/exclusao-mutua-lamport.md`).
+    relogio.observar(mensagem.lamportAtual);
   }
 }

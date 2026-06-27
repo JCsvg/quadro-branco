@@ -59,12 +59,14 @@ class NameServiceClient {
     required String nome,
     required String ip,
     required int porta,
+    int ativos = 0,
   }) async {
     final resposta = await _enviarEReceber({
       'tipo': 'registrar',
       'nome': nome,
       'ip': ip,
       'porta': porta,
+      'ativos': ativos,
     });
     _verificarErro(resposta);
   }
@@ -78,7 +80,7 @@ class NameServiceClient {
             nome: s['nome'] as String,
             ip: s['ip'] as String,
             porta: s['porta'] as int,
-            ativos: 0,
+            ativos: s['ativos'] as int? ?? 0,
           ),
         )
         .toList();

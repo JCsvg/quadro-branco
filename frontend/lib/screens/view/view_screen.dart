@@ -62,6 +62,7 @@ class _ViewScreenState extends State<ViewScreen> {
       boardState: boardState,
       meuId: meuId,
       meuNome: meuNomeSignal.value,
+      nomeSala: sala.nome,
     );
 
     try {

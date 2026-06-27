@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sdwb/core/network/tcp_client.dart';
 import 'package:sdwb/core/signals/router_signals.dart';
+import 'package:sdwb/core/signals/usuario_signals.dart';
 import 'package:sdwb/core/theme/app_bar.dart';
 import 'package:sdwb/models/sala.dart';
 import 'package:sdwb/services/coordinator_server.dart';
@@ -37,7 +38,12 @@ class _CreateScreenState extends State<CreateScreen> {
     final nomeSala = _nomeSalaController.text.trim();
     final meuId = const Uuid().v4();
     final boardState = BoardState(meuClienteId: meuId);
-    final coordenador = CoordinatorServer(boardState: boardState, meuId: meuId);
+    final coordenador = CoordinatorServer(
+      boardState: boardState,
+      meuId: meuId,
+      meuNome: meuNomeSignal.value,
+      nomeSala: nomeSala,
+    );
 
     try {
       final portaDesejada = int.tryParse(_portaController.text.trim()) ?? 0;
@@ -50,13 +56,19 @@ class _CreateScreenState extends State<CreateScreen> {
           nome: nomeSala,
           ip: ip,
           porta: coordenador.porta,
+          ativos: coordenador.membros.length,
         );
       } finally {
         await nameService.fechar();
       }
 
       if (!mounted) return;
-      final sala = Sala(nome: nomeSala, ip: ip, porta: coordenador.porta, ativos: 1);
+      final sala = Sala(
+        nome: nomeSala,
+        ip: ip,
+        porta: coordenador.porta,
+        ativos: coordenador.membros.length,
+      );
       goTo(AppRoute.board, sala: sala, boardState: boardState, conexao: coordenador);
     } catch (e) {
       await coordenador.encerrar();

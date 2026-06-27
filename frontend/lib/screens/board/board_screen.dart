@@ -60,7 +60,7 @@ class _BoardScreenState extends State<BoardScreen> {
     final sala = widget.sala;
 
     return Scaffold(
-      appBar: _BoardAppBar(sala: sala, onSair: _sair),
+      appBar: _BoardAppBar(sala: sala, conexao: widget.conexao, onSair: _sair),
       body: Column(
         children: [
           _Toolbar(
@@ -138,11 +138,13 @@ class _MembersPainelConectado extends StatelessWidget {
             nome: meuNomeSignal.value,
             cor: _coresAvatar[0],
             isVoce: true,
+            isCoordenador: conexao.meuId == conexao.coordenadorId,
           ),
           ...outros.map(
             (m) => Participante(
               nome: m.nome,
               cor: _coresAvatar[1 + (m.id.hashCode % (_coresAvatar.length - 1))],
+              isCoordenador: m.id == conexao.coordenadorId,
             ),
           ),
         ];
@@ -153,10 +155,38 @@ class _MembersPainelConectado extends StatelessWidget {
   }
 }
 
+/// Sino de notificações ligado a uma [SalaConexao] real — mostra o log de
+/// entradas/saídas ao vivo. Sem conexão, cai pra lista mockada de sempre.
+class _NotificationsButtonConectado extends StatelessWidget {
+  const _NotificationsButtonConectado({required this.conexao});
+
+  final SalaConexao? conexao;
+
+  @override
+  Widget build(BuildContext context) {
+    final conexao = this.conexao;
+    if (conexao == null) {
+      return const NotificationsButton();
+    }
+
+    return ListenableBuilder(
+      listenable: conexao,
+      builder: (context, _) => NotificationsButton(
+        notificacoes: conexao.notificacoes.reversed.toList(),
+      ),
+    );
+  }
+}
+
 class _BoardAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _BoardAppBar({required this.sala, required this.onSair});
+  const _BoardAppBar({
+    required this.sala,
+    required this.conexao,
+    required this.onSair,
+  });
 
   final Sala? sala;
+  final SalaConexao? conexao;
   final VoidCallback onSair;
 
   @override
@@ -200,7 +230,7 @@ class _BoardAppBar extends StatelessWidget implements PreferredSizeWidget {
         ],
       ),
       actions: [
-        const NotificationsButton(),
+        _NotificationsButtonConectado(conexao: conexao),
         const SizedBox(width: 8),
         TextButton.icon(
           onPressed: onSair,

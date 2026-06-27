@@ -163,7 +163,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               const SizedBox(width: 12),
                               Expanded(
                                 child: OutlinedButton.icon(
-                                  onPressed: () => goTo(AppRoute.create),
+                                  onPressed:
+                                      _nomeUsuarioController.text
+                                          .trim()
+                                          .isEmpty
+                                      ? null
+                                      : () => goTo(AppRoute.create),
                                   icon: const Icon(Icons.add, size: 18),
                                   label: const Text('Criar Sala'),
                                 ),

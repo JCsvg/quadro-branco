@@ -11,9 +11,16 @@ abstract class SalaConexao extends ChangeNotifier {
   /// Id deste cliente na sala.
   String get meuId;
 
-  /// Lista de membros atualmente na sala (não inclui o Coordenador, a
-  /// menos que ele também conste como membro).
+  /// Id de quem é o Coordenador da sala (pra mostrar a coroa no painel de
+  /// participantes — ver `members_painel.dart`).
+  String get coordenadorId;
+
+  /// Lista de membros atualmente na sala — inclui o Coordenador.
   List<MembroInfo> get membros;
+
+  /// Log cronológico de "X entrou na sala"/"X saiu da sala", mais recente
+  /// por último. Usado em `notifications_button.dart`.
+  List<String> get notificacoes;
 
   /// Sai da sala de forma organizada (manda `sair`/encerra conexões).
   Future<void> sair();

@@ -237,9 +237,11 @@ class DrawingCanvasState extends State<DrawingCanvas> {
       onPanEnd: _onPanEnd,
       child: Container(
         color: Colors.white,
-        child: CustomPaint(
-          painter: _BoardPainter(objetos, _meuSelecionadoId),
-          child: const SizedBox.expand(),
+        child: ClipRect(
+          child: CustomPaint(
+            painter: _BoardPainter(objetos, _meuSelecionadoId),
+            child: const SizedBox.expand(),
+          ),
         ),
       ),
     );
