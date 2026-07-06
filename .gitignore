@@ -3,9 +3,11 @@
 .claude/
 .vscode/
 .idea/
-
+.others
 # Python (backend)
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+*.zip
