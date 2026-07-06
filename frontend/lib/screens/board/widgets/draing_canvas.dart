@@ -123,7 +123,14 @@ class DrawingCanvasState extends State<DrawingCanvas> {
     final pontos = objeto.pontos.map((p) => Offset(p.x, p.y)).toList();
     switch (objeto.tipo) {
       case FormaTipo.caneta:
-        return pontos.any((p) => (p - ponto).distance < 14);
+        if (pontos.isEmpty) return false;
+        if (pontos.length == 1) return (pontos.first - ponto).distance < 14;
+        for (int i = 0; i < pontos.length - 1; i++) {
+          if (_distanciaSegmento(ponto, pontos[i], pontos[i + 1]) < 14) {
+            return true;
+          }
+        }
+        return false;
       case FormaTipo.linha:
         if (pontos.length < 2) return false;
         return _distanciaSegmento(ponto, pontos[0], pontos[1]) < 14;
@@ -170,6 +177,14 @@ class DrawingCanvasState extends State<DrawingCanvas> {
     if (widget.boardState.estaTravado(encontrado.id) &&
         !widget.boardState.souDonoDe(encontrado.id)) {
       return; // já travado por outro membro — não dá pra selecionar.
+    }
+
+    // Trocou de objeto: libera o anterior antes de travar o novo.
+    // Sem isso, o lock anterior fica preso e selecionarLocal retorna false
+    // pra ele nas tentativas seguintes (estaTravado = true mesmo sendo dono).
+    if (_meuSelecionadoId != null && _meuSelecionadoId != encontrado.id) {
+      widget.boardState.desselecionarLocal(_meuSelecionadoId!);
+      setState(() => _meuSelecionadoId = null);
     }
 
     final conseguiu = widget.boardState.selecionarLocal(encontrado.id);

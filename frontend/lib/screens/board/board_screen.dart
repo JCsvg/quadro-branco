@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:sdwb/core/signals/router_signals.dart';
@@ -23,13 +27,15 @@ class BoardScreen extends StatefulWidget {
   State<BoardScreen> createState() => _BoardScreenState();
 }
 
-class _BoardScreenState extends State<BoardScreen> {
+class _BoardScreenState extends State<BoardScreen>
+    with WidgetsBindingObserver {
   final _canvasKey = GlobalKey<DrawingCanvasState>();
 
   DrawTool _tool = DrawTool.selecionar;
   Color _color = kStrokeColors.first;
   bool _temSelecao = false;
   bool _saindo = false;
+  StreamSubscription<ProcessSignal>? _sigintSub;
 
   /// Se a tela foi aberta sem rede (sem `conexao`/`boardState` reais — ex.
   /// abrindo o board direto, fora do fluxo criar/entrar), cria um estado
@@ -45,6 +51,35 @@ class _BoardScreenState extends State<BoardScreen> {
     DrawTool.square: Icons.crop_square,
     DrawTool.triangle: Icons.change_history,
   };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Captura Ctrl+C no terminal — faz cleanup da sala antes de sair,
+    // garantindo que a sala suma do Serviço de Nomes mesmo numa queda simulada.
+    if (!kIsWeb) {
+      _sigintSub = ProcessSignal.sigint.watch().listen((_) async {
+        await widget.conexao?.sair();
+        exit(0);
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Fecha a janela pelo botão X do sistema operacional.
+    if (state == AppLifecycleState.detached) {
+      widget.conexao?.sair();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _sigintSub?.cancel();
+    super.dispose();
+  }
 
   Future<void> _sair() async {
     if (_saindo) return;
