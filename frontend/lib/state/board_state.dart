@@ -35,6 +35,11 @@ class BoardState extends ChangeNotifier {
   final Map<String, BoardObject> _objetos = {};
   final Map<String, LockInfo> _locks = {};
 
+  /// Operações bufferizadas aguardando [receberCommit] ou [receberAbort].
+  /// Só peers (resource managers) usam isso — o originator já aplicou
+  /// localmente antes de iniciar o 2PC.
+  final Map<String, BoardMessage> _transacoesPendentes = {};
+
   /// Callback pra mandar uma mensagem pra rede (broadcast pra todos os
   /// membros, ou pro Coordenador no caso de `entrar`/`sair`). Quem injeta
   /// isso é a camada de rede (`coordnator_client.dart`), não o BoardState —
@@ -154,6 +159,45 @@ class BoardState extends ChangeNotifier {
       _locks.remove(objetoId);
     }
     notifyListeners();
+  }
+
+  // ---- 2PC — lado do peer (resource manager) -----------------------------
+
+  /// Bufferiza a operação sem aplicar — chamado quando chega [PrepararMsg].
+  /// O peer responde PrepararOk ao originator e só aplica após [receberCommit].
+  void receberPrepare(String transacaoId, BoardMessage operacao) {
+    _transacoesPendentes[transacaoId] = operacao;
+  }
+
+  /// Originator confirmou — aplica a operação bufferizada.
+  void receberCommit(String transacaoId) {
+    final op = _transacoesPendentes.remove(transacaoId);
+    if (op == null) return;
+    _aplicarDiretamente(op);
+    notifyListeners();
+  }
+
+  /// Originator cancelou (timeout) — descarta sem aplicar.
+  void receberAbort(String transacaoId) {
+    _transacoesPendentes.remove(transacaoId);
+  }
+
+  /// Aplica a operação diretamente no estado local, sem chamar [onEnviar].
+  /// Usado pelo 2PC para não re-broadcast o que já foi acordado na rede.
+  void _aplicarDiretamente(BoardMessage op) {
+    switch (op) {
+      case DesenharMsg():
+        _objetos[op.objeto.id] = op.objeto;
+      case ColorirMsg():
+        _objetos[op.objetoId]?.cor = op.cor;
+      case PreencherMsg():
+        _objetos[op.objetoId]?.corPreenchimento = op.cor;
+      case RemoverMsg():
+        _objetos.remove(op.objetoId);
+        _locks.remove(op.objetoId);
+      default:
+        break;
+    }
   }
 
   // ---- Mensagens recebidas da malha (outros clientes / Coordenador) ------

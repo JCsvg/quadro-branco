@@ -30,6 +30,22 @@
 /// entrar/sair/sync (ver `services/coordnator_client.dart`, eleição):
 ///   {"tipo": "novoCoordenador", "coordenadorId": "...", "ip": "...", "porta": 5002}
 ///
+/// 2PC (Two-Phase Commit) para operações de conteúdo do quadro
+/// (desenhar/colorir/preencher/remover). `selecionar`/`desselecionar` NÃO
+/// passam por 2PC — usam Lamport (ver `.obsidian/conn-client/2pc.md`).
+///
+/// Fase 1 — originator -> todos os peers:
+///   {"tipo": "preparar", "transacaoId": "...", "originadorId": "...", "operacao": {...msg}}
+///
+/// Fase 1 — peer -> originator (confirmação):
+///   {"tipo": "prepararOk", "transacaoId": "..."}
+///
+/// Fase 2 — originator -> todos os peers (depois de receber todos os prepararOk):
+///   {"tipo": "commitar", "transacaoId": "..."}
+///
+/// Fase 2 alternativa — originator -> todos os peers (timeout ou falha):
+///   {"tipo": "abortar", "transacaoId": "..."}
+///
 /// `selecionar`/`desselecionar` carregam um timestamp lógico de Lamport
 /// (`lamport`) + o id de quem mandou, pra cada peer conseguir desempatar de
 /// forma determinística duas seleções conflitantes do mesmo objeto sem
@@ -183,6 +199,18 @@ BoardMessage decodificarMensagem(String linha) {
         ip: _exigir(json, 'ip') as String,
         porta: _exigir(json, 'porta') as int,
       );
+    case 'preparar':
+      return PrepararMsg(
+        transacaoId: _exigir(json, 'transacaoId') as String,
+        originadorId: _exigir(json, 'originadorId') as String,
+        operacao: _exigir(json, 'operacao') as Map<String, dynamic>,
+      );
+    case 'prepararOk':
+      return PrepararOkMsg(transacaoId: _exigir(json, 'transacaoId') as String);
+    case 'commitar':
+      return CommitarMsg(transacaoId: _exigir(json, 'transacaoId') as String);
+    case 'abortar':
+      return AbortarMsg(transacaoId: _exigir(json, 'transacaoId') as String);
     case 'ok':
       return const OkMsg();
     case 'erro':
@@ -470,6 +498,74 @@ class NovoCoordenadorMsg extends BoardMessage {
     'ip': ip,
     'porta': porta,
   };
+}
+
+// ---- 2PC (Two-Phase Commit) -----------------------------------------------
+
+/// Fase 1 — originator pede a todos se podem receber [operacao].
+/// [operacao] é o JSON da mensagem real (desenhar/colorir/preencher/remover).
+/// [originadorId] identifica quem deve receber [PrepararOkMsg] de volta.
+class PrepararMsg extends BoardMessage {
+  PrepararMsg({
+    required this.transacaoId,
+    required this.originadorId,
+    required this.operacao,
+  });
+
+  final String transacaoId;
+  final String originadorId;
+  final Map<String, dynamic> operacao;
+
+  @override
+  String get tipo => 'preparar';
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'tipo': tipo,
+    'transacaoId': transacaoId,
+    'originadorId': originadorId,
+    'operacao': operacao,
+  };
+}
+
+/// Resposta de um peer ao [PrepararMsg] — "estou pronto pra commitar".
+class PrepararOkMsg extends BoardMessage {
+  PrepararOkMsg({required this.transacaoId});
+
+  final String transacaoId;
+
+  @override
+  String get tipo => 'prepararOk';
+
+  @override
+  Map<String, dynamic> toJson() => {'tipo': tipo, 'transacaoId': transacaoId};
+}
+
+/// Fase 2 — originator confirma: todos os peers devem aplicar a operação.
+class CommitarMsg extends BoardMessage {
+  CommitarMsg({required this.transacaoId});
+
+  final String transacaoId;
+
+  @override
+  String get tipo => 'commitar';
+
+  @override
+  Map<String, dynamic> toJson() => {'tipo': tipo, 'transacaoId': transacaoId};
+}
+
+/// Fase 2 alternativa — originator cancela (timeout ou peer não respondeu).
+/// Todos os peers devem descartar a operação bufferizada.
+class AbortarMsg extends BoardMessage {
+  AbortarMsg({required this.transacaoId});
+
+  final String transacaoId;
+
+  @override
+  String get tipo => 'abortar';
+
+  @override
+  Map<String, dynamic> toJson() => {'tipo': tipo, 'transacaoId': transacaoId};
 }
 
 // ---- Comuns ----------------------------------------------------------------

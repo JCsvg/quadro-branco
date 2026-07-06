@@ -10,6 +10,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:sdwb/core/network/tcp_client.dart';
@@ -17,6 +18,16 @@ import 'package:sdwb/core/protocol/message.dart';
 import 'package:sdwb/services/name_service_client.dart';
 import 'package:sdwb/services/sala_conexao.dart';
 import 'package:sdwb/state/board_state.dart';
+import 'package:uuid/uuid.dart';
+
+/// Estado de uma transação 2PC em andamento (lado do originator).
+class _TxState {
+  _TxState({required this.total});
+
+  final int total;
+  int recebidos = 0;
+  Timer? timer;
+}
 
 class _MembroConectado {
   _MembroConectado({required this.info, required this.tcp, this.sub});
@@ -46,6 +57,9 @@ class CoordinatorServer extends SalaConexao {
   late MembroInfo _meuInfo;
   final Map<String, _MembroConectado> _membros = {};
   final List<String> _notificacoes = [];
+
+  /// Transações 2PC iniciadas por este nó (Coordenador como originator).
+  final Map<String, _TxState> _txPendentes = {};
 
   @override
   String get meuId => _meuId;
@@ -83,11 +97,69 @@ class CoordinatorServer extends SalaConexao {
     // O Coordenador também é um peer na malha: quando o usuário deste nó
     // desenha/seleciona/etc, isso precisa chegar nos outros membros direto,
     // do mesmo jeito que `coordnator_client.dart` faz pro lado de quem
-    // entrou numa sala existente.
-    boardState.onEnviar = _enviarParaTodosOsMembros;
+    // entrou numa sala existente. Operações de conteúdo usam 2PC.
+    boardState.onEnviar = _enviarComDoisFases;
   }
 
-  void _enviarParaTodosOsMembros(BoardMessage mensagem) {
+  static const _kTimeoutPrepare = Duration(seconds: 2);
+
+  /// Envia operações de conteúdo com 2PC; selecionar/desselecionar vão
+  /// direto (usam Lamport, não precisam de atomicidade transacional).
+  void _enviarComDoisFases(BoardMessage mensagem) {
+    if (mensagem is SelecionarMsg || mensagem is DesselecionarMsg) {
+      _enviarDiretoParaMembros(mensagem);
+      return;
+    }
+
+    final total = _membros.length;
+    if (total == 0) return; // só eu, já apliquei localmente.
+
+    final transacaoId = const Uuid().v4();
+    final prepMsg = codificarMensagem(
+      PrepararMsg(
+        transacaoId: transacaoId,
+        originadorId: meuId,
+        operacao: mensagem.toJson(),
+      ),
+    );
+
+    _txPendentes[transacaoId] = _TxState(total: total);
+    for (final m in _membros.values) {
+      m.tcp.enviarLinha(prepMsg);
+    }
+
+    _txPendentes[transacaoId]!.timer = Timer(_kTimeoutPrepare, () {
+      _abortarTransacao(transacaoId);
+    });
+  }
+
+  void _aoReceberPrepararOkDoMembro(String transacaoId) {
+    final tx = _txPendentes[transacaoId];
+    if (tx == null) return;
+    tx.recebidos++;
+    if (tx.recebidos >= tx.total) {
+      tx.timer?.cancel();
+      _txPendentes.remove(transacaoId);
+      _commitarTransacao(transacaoId);
+    }
+  }
+
+  void _commitarTransacao(String transacaoId) {
+    final msg = codificarMensagem(CommitarMsg(transacaoId: transacaoId));
+    for (final m in _membros.values) {
+      m.tcp.enviarLinha(msg);
+    }
+  }
+
+  void _abortarTransacao(String transacaoId) {
+    _txPendentes.remove(transacaoId);
+    final msg = codificarMensagem(AbortarMsg(transacaoId: transacaoId));
+    for (final m in _membros.values) {
+      m.tcp.enviarLinha(msg);
+    }
+  }
+
+  void _enviarDiretoParaMembros(BoardMessage mensagem) {
     final linha = codificarMensagem(mensagem);
     for (final m in _membros.values) {
       m.tcp.enviarLinha(linha);
@@ -117,6 +189,22 @@ class CoordinatorServer extends SalaConexao {
       _aoEntrar(conectado, mensagem);
     } else if (mensagem is SairMsg) {
       _removerMembro(conectado.membroId);
+    // ---- 2PC: coordenador como resource manager --------------------------
+    } else if (mensagem is PrepararMsg) {
+      boardState.receberPrepare(
+        mensagem.transacaoId,
+        decodificarMensagem(jsonEncode(mensagem.operacao)),
+      );
+      conectado.tcp.enviarLinha(
+        codificarMensagem(PrepararOkMsg(transacaoId: mensagem.transacaoId)),
+      );
+    } else if (mensagem is CommitarMsg) {
+      boardState.receberCommit(mensagem.transacaoId);
+    } else if (mensagem is AbortarMsg) {
+      boardState.receberAbort(mensagem.transacaoId);
+    // ---- 2PC: coordenador como originator --------------------------------
+    } else if (mensagem is PrepararOkMsg) {
+      _aoReceberPrepararOkDoMembro(mensagem.transacaoId);
     } else {
       // Conteúdo do quadro (desenhar/colorir/preencher/remover/selecionar/
       // desselecionar): só espelha no estado local, sem retransmitir.

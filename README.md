@@ -1,0 +1,166 @@
+# SDWB — Shared Distributed Write Board
+
+Quadro branco colaborativo distribuído. Vários usuários se conectam à mesma sala e desenham em tempo real, com sincronização automática de estado, exclusão mútua (Lamport) e eleição de novo coordenador quando o anfitrião sai.
+
+---
+
+## Arquitetura resumida
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  Serviço de Nomes (Python)  ·  porta 9000                   │
+│  Cataloga as salas ativas: nome, IP, porta, nº de membros   │
+└────────────────────┬────────────────────────────────────────┘
+                     │ registrar / listar / remover
+          ┌──────────┴──────────┐
+          │                     │
+    ┌─────▼──────┐        ┌─────▼──────┐
+    │  Cliente A │◄──────►│  Cliente B │   ← malha direta (mesh)
+    │ Coordenador│        │  Membro    │   conteúdo do quadro trafega
+    └────────────┘        └────────────┘   direto entre os pares
+```
+
+- **Serviço de Nomes** — backend Python simples. Funciona como catálogo: guarda `(nome, ip, porta, ativos)` de cada sala. Não participa do conteúdo do quadro.
+- **Coordenador** — o cliente que criou a sala. Aceita novas entradas, mantém a lista de membros e manda o estado inicial (`SyncMsg`) pra quem chega.
+- **Membros** — clientes que entraram numa sala existente. Formam uma malha direta entre si e com o Coordenador para transmitir alterações do quadro.
+- **Eleição** — se o Coordenador sair, o membro com maior ID assume automaticamente (regra determinística, sem troca de mensagens extra). A sala continua existindo na lista.
+
+---
+
+## Pré-requisitos
+
+| Componente              | Versão mínima           |
+| ----------------------- | ----------------------- |
+| Python                  | 3.10+                   |
+| Docker + Docker Compose | qualquer versão recente |
+| Flutter SDK             | 3.x (Dart SDK ^3.11)    |
+
+---
+
+## Rodando o Serviço de Nomes
+
+### Opção 1 — Docker (recomendado)
+
+```bash
+cd docker
+docker compose up --build
+```
+
+O container sobe na porta **9000** e reinicia automaticamente se cair.
+
+### Opção 2 — direto com Python
+
+```bash
+cd backend
+pip install -r requirements.txt   # só dependências de dev (pytest)
+python -m src.main
+```
+
+Por padrão escuta em `0.0.0.0:9000`. Variáveis de ambiente aceitas:
+
+| Variável     | Padrão    | Descrição                          |
+| ------------ | --------- | ---------------------------------- |
+| `NS_HOST`    | `0.0.0.0` | Interface de bind                  |
+| `NS_PORT`    | `9000`    | Porta TCP                          |
+| `NS_BACKLOG` | `5`       | Fila de conexões pendentes         |
+| `NS_MAX_MSG` | `4096`    | Tamanho máximo de mensagem (bytes) |
+
+---
+
+## Rodando o app Flutter
+
+```bash
+cd frontend
+flutter pub get
+flutter run
+```
+
+No VS Code / Android Studio, use o botão **Run** na barra de status:
+
+![Botão Run Flutter](images/botao-run-flutter.png)
+
+O app descobre o Serviço de Nomes automaticamente pelo próprio IP de rede da máquina (tenta `<ip_local>:9000`, cai pra `localhost:9000` se falhar). Não precisa configurar nada.
+
+> Para testar com múltiplos clientes na **mesma máquina**, abra várias instâncias com `flutter run` em terminais separados (cada um em um dispositivo/emulador diferente, ou use `flutter run -d <device_id>`).
+
+---
+
+## Usando o app
+
+### Tela inicial
+
+![Tela inicial](images/tela-inicial.png)
+
+Escolha entre **Criar Sala** ou **Ver Salas Ativas**.
+
+---
+
+### Criando uma sala
+
+![Tela criar sala](images/tela-criar-sala.png)
+
+Preencha o nome da sala e o seu nome de usuário, depois confirme. O app sobe um servidor local, registra a sala no Serviço de Nomes e abre o quadro branco diretamente.
+
+---
+
+### Entrando numa sala existente
+
+![Tela salas ativas](images/tela-salas-ativas.png)
+
+Lista as salas cadastradas no Serviço de Nomes. Toque numa sala para entrar. O número ao lado do nome indica quantos membros estão conectados no momento.
+
+---
+
+### Quadro branco
+
+![Quadro branco](images/tela-quadro-branco.png)
+
+| Ferramenta | O que faz                                   |
+| ---------- | ------------------------------------------- |
+| Lápis      | Desenha uma forma livre no quadro           |
+| Mãozinha   | Seleciona uma forma já desenhada            |
+| Paleta     | Muda a cor de contorno da forma selecionada |
+| Balde      | Preenche o interior da forma selecionada    |
+| Lixeira    | Remove a forma selecionada                  |
+
+Todas as ações são sincronizadas em tempo real com todos os membros da sala. Se dois usuários tentarem selecionar o mesmo objeto ao mesmo tempo, o relógio de Lamport decide quem fica com o lock — o outro recebe a seleção negada de forma silenciosa e pode tentar outro objeto.
+
+O painel lateral mostra os membros conectados; o Coordenador atual aparece com ícone de coroa.
+
+---
+
+## Rodando os testes
+
+```bash
+# Backend
+cd backend
+pytest
+
+# Frontend
+cd frontend
+flutter test
+```
+
+---
+
+## Estrutura de pastas
+
+```
+quadro-branco/
+├── backend/          # Serviço de Nomes (Python)
+│   ├── src/
+│   │   ├── main.py
+│   │   ├── config.py
+│   │   ├── registro.py   # catálogo de salas (Catalogo + Sala)
+│   │   ├── protocolo.py  # dispatcher JSON-per-line
+│   │   └── servidor.py   # TCP server
+│   └── tests/
+├── docker/           # Dockerfile + docker-compose.yml
+└── frontend/         # App Flutter
+    └── lib/
+        ├── core/         # modelos, protocol/message.dart, Lamport
+        ├── screens/      # home, create, view, board
+        ├── services/     # CoordinatorServer, CoordnatorClient, NameServiceClient, TcpClient
+        └── state/        # BoardState (ChangeNotifier)
+
+```
