@@ -1,9 +1,9 @@
 .context/
-.obsidian/
+obsidian/
 .claude/
 .vscode/
 .idea/
-.others
+others
 # Python (backend)
 .venv/
 __pycache__/
