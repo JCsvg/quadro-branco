@@ -1,8 +1,18 @@
-# SDWB — Shared Distributed Write Board
+# Quadro Branco (SDWB)
 
-Quadro branco colaborativo distribuído. Vários usuários se conectam à mesma sala e desenham em tempo real, com sincronização automática de estado, exclusão mútua (Lamport) e eleição de novo coordenador quando o anfitrião sai.
+Projeto de Sistemas Distribuídos da UEL. Os participantes desenham juntos e trocam os traços diretamente entre seus computadores. Quando o coordenador sai, outro participante assume a sala.
 
----
+![Dois participantes desenhando na mesma sala](imagens/readme/sdwb-dupla.webp)
+
+## Ferramentas usadas
+
+| Ferramenta | Uso no projeto |
+| --- | --- |
+| Flutter, Dart e Signals | Desenho no quadro e atualização das telas dos participantes. |
+| Python | Serviço de nomes para publicar e localizar salas. |
+| TCP e JSON | Transmissão das alterações entre os participantes. |
+| Relógio de Lamport | Ordenação dos pedidos de seleção de um mesmo objeto. |
+| Docker Compose | Execução do serviço de nomes. |
 
 ## Arquitetura resumida
 
@@ -20,10 +30,10 @@ Quadro branco colaborativo distribuído. Vários usuários se conectam à mesma 
     └────────────┘        └────────────┘   direto entre os pares
 ```
 
-- **Serviço de Nomes** — backend Python simples. Funciona como catálogo: guarda `(nome, ip, porta, ativos)` de cada sala. Não participa do conteúdo do quadro.
-- **Coordenador** — o cliente que criou a sala. Aceita novas entradas, mantém a lista de membros e manda o estado inicial (`SyncMsg`) pra quem chega.
-- **Membros** — clientes que entraram numa sala existente. Formam uma malha direta entre si e com o Coordenador para transmitir alterações do quadro.
-- **Eleição** — se o Coordenador sair, o membro com maior ID assume automaticamente (regra determinística, sem troca de mensagens extra). A sala continua existindo na lista.
+- **Serviço de Nomes**, backend Python simples. Funciona como catálogo: guarda `(nome, ip, porta, ativos)` de cada sala. Não participa do conteúdo do quadro.
+- **Coordenador**, o cliente que criou a sala. Aceita novas entradas, mantém a lista de membros e manda o estado inicial (`SyncMsg`) pra quem chega.
+- **Membros**, clientes que entraram numa sala existente. Formam uma malha direta entre si e com o Coordenador para transmitir alterações do quadro.
+- **Eleição**, se o Coordenador sair, o membro com maior ID assume automaticamente (regra determinística, sem troca de mensagens extra). A sala continua existindo na lista.
 
 ---
 
@@ -39,7 +49,7 @@ Quadro branco colaborativo distribuído. Vários usuários se conectam à mesma 
 
 ## Rodando o Serviço de Nomes
 
-### Opção 1 — Docker (recomendado)
+### Opção 1, Docker (recomendado)
 
 ```bash
 cd docker
@@ -48,7 +58,7 @@ docker compose up --build
 
 O container sobe na porta **9000** e reinicia automaticamente se cair.
 
-### Opção 2 — direto com Python
+### Opção 2, direto com Python
 
 ```bash
 cd backend
@@ -113,7 +123,7 @@ Lista as salas cadastradas no Serviço de Nomes. Toque numa sala para entrar. O 
 
 ### Quadro branco
 
-![Quadro branco](images/tela-quadro-branco.png)
+![Notificações da sala no quadro compartilhado](imagens/readme/sdwb-notificacoes.webp)
 
 | Ferramenta | O que faz                                   |
 | ---------- | ------------------------------------------- |
@@ -123,7 +133,7 @@ Lista as salas cadastradas no Serviço de Nomes. Toque numa sala para entrar. O 
 | Balde      | Preenche o interior da forma selecionada    |
 | Lixeira    | Remove a forma selecionada                  |
 
-Todas as ações são sincronizadas em tempo real com todos os membros da sala. Se dois usuários tentarem selecionar o mesmo objeto ao mesmo tempo, o relógio de Lamport decide quem fica com o lock — o outro recebe a seleção negada de forma silenciosa e pode tentar outro objeto.
+Todas as ações são sincronizadas em tempo real com todos os membros da sala. Se dois usuários tentarem selecionar o mesmo objeto ao mesmo tempo, o relógio de Lamport decide quem fica com o lock. O outro recebe a seleção negada de forma silenciosa e pode tentar outro objeto.
 
 O painel lateral mostra os membros conectados; o Coordenador atual aparece com ícone de coroa.
 
@@ -137,7 +147,7 @@ cd backend
 pytest
 
 # Frontend
-cd frontend
+cd ../frontend
 flutter test
 ```
 
