@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR" data-host="local">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Traço | Quadro Branco</title
+  ><link rel="icon" href="data:," /><link rel="stylesheet" href="./style.css" />
+  <header>
+    <div class="brand">
+      <svg width="35" height="35" viewBox="0 0 40 40">
+        <rect width="40" height="40" rx="12" fill="#5b46e9" />
+        <path
+          d="M8 22 Q22 -2 16 20 T32 17"
+          fill="none"
+          stroke="white"
+          stroke-width="4"
+          stroke-linecap="round"
+        /></svg
+      >Traço
+    </div>
+    <nav>
+      <button data-mode="board">Quadro</button
+      ><button data-mode="lab">Laboratório</button
+      ><button data-mode="game">Jogos</button>
+    </nav>
+    <button id="invite" class="primary">+ Convidar</button>
+  </header>
+  <main>
+    <div class="title">
+      <div>
+        <small id="status"></small>
+        <h1 id="title">Quadro compartilhado</h1>
+      </div>
+      <div class="row">
+        <button id="reset">Limpar</button><button id="back">Desfazer</button
+        ><select aria-label="Formato de exportação" id="format">
+          <option>PNG</option>
+          <option>SVG</option>
+          <option>PDF</option></select
+        ><button id="save">Exportar ↓</button>
+      </div>
+    </div>
+    <section id="games" hidden>
+      <div class="row">
+        <select id="game" aria-label="Jogo">
+          <option>Adivinhe o desenho</option>
+          <option>Telefone sem fio</option>
+          <option>Complete o desenho</option>
+          <option>Um traço só</option>
+          <option>Dupla em espelho</option></select
+        ><label
+          >Pessoas
+          <input id="count" type="number" min="2" max="8" value="3" /></label
+        ><button id="start" class="primary">Nova rodada</button
+        ><b id="score"></b>
+      </div>
+      <p id="hint">
+        Passe o aparelho entre as pessoas da rodada. Os desenhos do jogo ficam
+        neste dispositivo.
+      </p>
+      <div class="row">
+        <input
+          id="answer"
+          placeholder="Seu palpite"
+          maxlength="60"
+          hidden
+        /><button id="next" hidden></button
+        ><span id="message" role="status"></span>
+      </div>
+      <div id="album"></div>
+    </section>
+    <div id="tools" class="row panel"></div>
+    <section id="boards"></section>
+    <div class="row timeline">
+      <button id="play">▷ Replay</button
+      ><input
+        aria-label="Histórico"
+        type="range"
+        value="0"
+        min="0"
+        max="0"
+        id="time"
+      /><output id="step"></output><button id="live">Ao vivo</button>
+    </div>
+    <section id="network" hidden class="panel">
+      <div>
+        <h2>Rede simulada</h2>
+        <svg id="graph" viewBox="0 0 320 110"></svg>
+      </div>
+      <div>
+        <label
+          >Atraso <output id="ms">400 ms</output
+          ><input
+            type="range"
+            min="0"
+            max="2500"
+            step="100"
+            value="400"
+            id="latency"
+        /></label>
+        <div class="row">
+          <button id="drop">Desconectar líder</button
+          ><button id="race">Disputar seleção</button>
+        </div>
+        <p id="result" role="status"></p>
+      </div>
+      <div>
+        <h2>Eventos de Lamport</h2>
+        <ol id="log"></ol>
+      </div>
+    </section>
+    <p id="tip"></p>
+  </main>
+  <dialog id="modal">
+    <form method="dialog"><button style="float: right">Fechar</button></form>
+    <h2>Convidar para o quadro</h2>
+    <canvas id="qr"></canvas
+    ><input id="url" aria-label="Link da sala" readonly /><button id="copy">
+      Copiar link
+    </button>
+    <p id="scope"></p>
+    <label>Seu nome <input maxlength="22" id="name" /></label
+    ><button id="new">Nova sala</button>
+  </dialog>
+  <script src="./app.js" defer></script>
+</html>

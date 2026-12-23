@@ -1,5 +1,15 @@
 # Quadro Branco (SDWB)
 
+[**Abrir a versão web**](https://jcsvg.github.io/quadro-branco/) · [Código do quadro e dos jogos](web/)
+
+[![Laboratório de sincronização](imagens/readme/laboratorio.png)](https://jcsvg.github.io/quadro-branco/)
+
+No Pages, abra o link de convite em duas abas do mesmo navegador. O laboratório simula a eleição, o atraso e a disputa pela seleção de um objeto. Os cinco jogos funcionam passando o aparelho entre os participantes. Para exportar PDF, use Salvar como PDF na janela de impressão.
+
+Para conectar navegadores diferentes, rode `cd web && npm ci && npm start` com Node 22 e abra http://127.0.0.1:4177. Para testar em uma rede local de confiança, use `HOST=0.0.0.0 npm start` e abra o IP da máquina na porta 4177 antes de gerar o convite. O servidor WebSocket é de demonstração, aceita quem tem o link e guarda até 3.000 eventos por sala na memória por 30 minutos após a última saída. O navegador mantém uma cópia local. Execute `npm test` em `web` para testar a ordenação e a eleição.
+
+## Aplicativo Flutter com TCP
+
 Projeto de Sistemas Distribuídos da UEL. Os participantes desenham juntos e trocam os traços diretamente entre seus computadores. Quando o coordenador sai, outro participante assume a sala.
 
 ![Dois participantes desenhando na mesma sala](imagens/readme/sdwb-dupla.webp)

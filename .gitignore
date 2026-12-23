@@ -12,3 +12,6 @@ __pycache__/
 
 *.zip
 PDI-Quadro-Branco.zip
+
+/web/node_modules/
+/web/dist/
