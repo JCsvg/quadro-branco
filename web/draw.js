@@ -65,7 +65,7 @@ export function shape({ kind, points, color, size, text, id }) {
         y: y - 26,
         width: 172,
         height: 100,
-        fill: "#fff1a6",
+        fill: "#ffe45c",
         stroke: "none",
         rx: 5,
       }),
@@ -164,15 +164,15 @@ export function toolbar(settings) {
   size.onchange = () => (settings.size = Number(size.value));
   $("tools").append(size);
   for (const [color, name] of Object.entries({
-    "#20233d": "Grafite",
-    "#6047dc": "Violeta",
-    "#2281df": "Azul",
-    "#039677": "Verde",
-    "#f47d30": "Laranja",
-    "#df416c": "Rosa",
+    "#1c1d21": "Preto",
+    "#1c49c2": "Azul",
+    "#d2302c": "Vermelho",
+    "#14804a": "Verde",
+    "#e8720c": "Laranja",
+    "#7a35a8": "Roxo",
   })) {
     const b = button("color", color, name);
-    b.style.background = color;
+    b.style.setProperty("--c", color);
     b.className = "color";
   }
 }

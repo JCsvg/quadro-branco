@@ -16,7 +16,7 @@ const id = uid(),
 const board = new Journal(),
   lab = new Journal(),
   game = new Journal();
-const settings = { kind: "pen", size: 4, color: "#20233d" };
+const settings = { kind: "pen", size: 4, color: "#1c1d21" };
 let mode = "board",
   book = board,
   panels = [],
@@ -126,7 +126,7 @@ function cursor(panel, who, [x, y], label) {
   old?.remove();
   const g = svg("g", {
     transform: "translate(" + x + " " + y + ")",
-    fill: "#6047dc",
+    fill: "#7a35a8",
     "pointer-events": "none",
   });
   g.append(
@@ -353,8 +353,9 @@ function graph() {
             y1: coords[i][1],
             x2: coords[j][0],
             y2: coords[j][1],
-            stroke: "#8b80ed",
-            "stroke-width": 3,
+            stroke: "#1c1d21",
+            "stroke-width": 2.5,
+            "stroke-linecap": "round",
           }),
         );
   coords.forEach(([x, y], i) => {
@@ -365,9 +366,9 @@ function graph() {
         r: 21,
         fill: active.includes(i)
           ? leader === i
-            ? "#5944de"
-            : "#21243d"
-          : "#aeb2bd",
+            ? "#d2302c"
+            : "#1c49c2"
+          : "#9aa0a6",
       }),
       svg(
         "text",

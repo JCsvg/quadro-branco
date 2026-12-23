@@ -2,6 +2,8 @@
 
 [**Abrir a versão web**](https://jcsvg.github.io/quadro-branco/) · [Código do quadro e dos jogos](web/)
 
+[![Quadro com desenhos, pincéis na calha e régua do histórico](imagens/readme/quadro-web.png)](https://jcsvg.github.io/quadro-branco/)
+
 [![Laboratório de sincronização](imagens/readme/laboratorio.png)](https://jcsvg.github.io/quadro-branco/)
 
 No Pages, abra o link de convite em duas abas do mesmo navegador. O laboratório simula a eleição, o atraso e a disputa pela seleção de um objeto. Os cinco jogos funcionam passando o aparelho entre os participantes. Para exportar PDF, use Salvar como PDF na janela de impressão.

@@ -12,6 +12,8 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/shantell-sans": "^5.3.1",
     "esbuild": "^0.28.2",
     "prettier": "^3.10.3"
   }
