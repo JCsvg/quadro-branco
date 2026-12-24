@@ -3,44 +3,36 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>Traço | Quadro Branco</title
-  ><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='1' y='4' width='30' height='22' fill='white' stroke='%23778087' stroke-width='3'/><path d='M7 20C11 6 16 8 14 15s5 6 11-4' fill='none' stroke='%23d2302c' stroke-width='3' stroke-linecap='round'/></svg>" /><link rel="stylesheet" href="./style.css" />
+  /><title>Quadro Branco SDWB</title
+  ><link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a56c6'/><path d='M6 22C11 6 17 8 14 17s6 6 12-6' fill='none' stroke='%23ffd23f' stroke-width='3.5' stroke-linecap='round'/></svg>" /><link rel="stylesheet" href="./style.css" />
+  <script>
+    document.documentElement.dataset.t =
+      new URLSearchParams(location.search).get("t") ||
+      (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
+  </script>
   <header>
-    <div class="brand">
-      <svg width="44" height="30" viewBox="0 0 44 30" aria-hidden="true">
-        <path
-          d="M3 22C10 6 16 3 17 9s-8 18-2 18S26 8 29 11s-4 13 1 13 8-6 11-9"
-          fill="none"
-          stroke="#d2302c"
-          stroke-width="3.6"
-          stroke-linecap="round"
-        /></svg
-      >Traço
+    <b class="brand">Quadro Branco SDWB</b>
+    <div class="actions">
+      <nav>
+        <button data-mode="board">Quadro livre</button
+        ><button data-mode="game">Jogos</button
+        ><button data-mode="lab">Laboratório</button>
+      </nav>
+      <button id="invite">Convidar</button><button id="theme">Claro / escuro</button>
     </div>
-    <nav>
-      <button data-mode="board">Quadro</button
-      ><button data-mode="lab">Laboratório</button
-      ><button data-mode="game">Jogos</button>
-    </nav>
-    <button id="invite" class="primary">+ Convidar</button>
   </header>
-  <main>
-    <div class="title">
-      <div>
-        <small id="status"></small>
-        <h1 id="title">Quadro compartilhado</h1>
-      </div>
-      <div class="row">
-        <button id="reset">Limpar</button><button id="back">Desfazer</button
-        ><select aria-label="Formato de exportação" id="format">
-          <option>PNG</option>
-          <option>SVG</option>
-          <option>PDF</option></select
-        ><button id="save">Exportar ↓</button>
-      </div>
+  <div class="top card">
+    <div class="rel" id="ring" aria-hidden="true"><i id="ringn">0</i></div>
+    <div class="mid">
+      <h1 id="title">Quadro compartilhado</h1>
+      <div id="word"></div>
     </div>
-    <section id="games" hidden>
-      <div class="row">
+    <div class="right"><b id="turn"></b><span id="score"></span></div>
+  </div>
+  <main>
+    <aside class="card" id="players" aria-label="Participantes"></aside>
+    <section class="center">
+      <div id="games" class="card row" hidden>
         <select id="game" aria-label="Jogo">
           <option>Adivinhe o desenho</option>
           <option>Telefone sem fio</option>
@@ -50,66 +42,71 @@
         ><label
           >Pessoas
           <input id="count" type="number" min="2" max="8" value="3" /></label
-        ><button id="start" class="primary">Nova rodada</button
-        ><b id="score"></b>
+        ><button id="start" class="primary">Nova rodada</button>
       </div>
-      <p id="hint">
-        Passe o aparelho entre as pessoas da rodada. Os desenhos do jogo ficam
-        neste dispositivo.
-      </p>
-      <div class="row">
-        <input
-          id="answer"
-          placeholder="Seu palpite"
-          maxlength="60"
-          hidden
-        /><button id="next" hidden></button
-        ><span id="message" role="status"></span>
+      <section id="boards"></section>
+      <div id="curtain">Passe o aparelho</div>
+      <div class="bar">
+        <div id="colors" role="group" aria-label="Cores"></div>
+        <select id="size" aria-label="Espessura"></select
+        ><button id="back">Desfazer</button><button id="reset">Limpar</button>
+        <div id="tools" role="group" aria-label="Ferramentas"></div>
       </div>
+      <div class="row card timeline">
+        <button id="play">▷ Replay</button
+        ><input
+          aria-label="Histórico"
+          type="range"
+          value="0"
+          min="0"
+          max="0"
+          id="time"
+        /><output id="step"></output><button id="live">Ao vivo</button
+        ><select aria-label="Formato de exportação" id="format">
+          <option>PNG</option>
+          <option>SVG</option>
+          <option>PDF</option></select
+        ><button id="save">Exportar ↓</button>
+      </div>
+      <section id="network" hidden class="card">
+        <div>
+          <h2>Rede simulada</h2>
+          <svg id="graph" viewBox="0 0 320 110"></svg>
+        </div>
+        <div>
+          <label
+            >Atraso <output id="ms">400 ms</output
+            ><input
+              type="range"
+              min="0"
+              max="2500"
+              step="100"
+              value="400"
+              id="latency"
+          /></label>
+          <div class="row">
+            <button id="drop">Desconectar líder</button
+            ><button id="race">Disputar seleção</button>
+          </div>
+          <p id="result" role="status"></p>
+        </div>
+      </section>
       <div id="album"></div>
     </section>
-    <div id="tools" class="row panel"></div>
-    <section id="boards"></section>
-    <div class="row timeline">
-      <button id="play">▷ Replay</button
-      ><input
-        aria-label="Histórico"
-        type="range"
-        value="0"
-        min="0"
-        max="0"
-        id="time"
-      /><output id="step"></output><button id="live">Ao vivo</button>
-    </div>
-    <section id="network" hidden class="panel">
-      <div>
-        <h2>Rede simulada</h2>
-        <svg id="graph" viewBox="0 0 320 110"></svg>
+    <aside class="card side">
+      <h2 id="sidetitle"></h2>
+      <p id="hint"></p>
+      <div id="chat" role="log"></div>
+      <ol id="log"></ol>
+      <div class="guess">
+        <span id="message" role="status"></span>
+        <input id="answer" placeholder="Digite seu palpite" maxlength="60" hidden />
+        <button id="next" class="primary" hidden></button>
       </div>
-      <div>
-        <label
-          >Atraso <output id="ms">400 ms</output
-          ><input
-            type="range"
-            min="0"
-            max="2500"
-            step="100"
-            value="400"
-            id="latency"
-        /></label>
-        <div class="row">
-          <button id="drop">Desconectar líder</button
-          ><button id="race">Disputar seleção</button>
-        </div>
-        <p id="result" role="status"></p>
-      </div>
-      <div>
-        <h2>Eventos de Lamport</h2>
-        <ol id="log"></ol>
-      </div>
-    </section>
-    <p id="tip"></p>
+    </aside>
   </main>
+  <p id="tip"></p>
+  <p id="status"></p>
   <dialog id="modal">
     <form method="dialog"><button style="float: right">Fechar</button></form>
     <h2>Convidar para o quadro</h2>

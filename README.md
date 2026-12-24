@@ -1,8 +1,8 @@
-# Quadro Branco (SDWB)
+# Quadro Branco SDWB
 
 [**Abrir a versão web**](https://jcsvg.github.io/quadro-branco/) · [Código do quadro e dos jogos](web/)
 
-[![Quadro com desenhos, pincéis na calha e régua do histórico](imagens/readme/quadro-web.png)](https://jcsvg.github.io/quadro-branco/)
+[![Quadro com um desenho, lista de participantes e atividade da sala](imagens/readme/quadro-web.png)](https://jcsvg.github.io/quadro-branco/)
 
 [![Laboratório de sincronização](imagens/readme/laboratorio.png)](https://jcsvg.github.io/quadro-branco/)
 

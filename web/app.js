@@ -16,7 +16,7 @@ const id = uid(),
 const board = new Journal(),
   lab = new Journal(),
   game = new Journal();
-const settings = { kind: "pen", size: 4, color: "#1c1d21" };
+const settings = { kind: "pen", size: 4, color: "#000000" };
 let mode = "board",
   book = board,
   panels = [],
@@ -66,6 +66,11 @@ function sync() {
   $("time").value = until ?? book.entries.size;
   $("step").textContent = $("time").value + " / " + book.entries.size;
   for (const p of panels) paint(p);
+  if (mode !== "game") {
+    const total = book.entries.size;
+    ring($("time").value, total ? $("time").value / total : 0);
+  }
+  if (mode === "board") activity();
 }
 function stop() {
   clearInterval(interval);
@@ -96,7 +101,109 @@ $("play").onclick = () => {
   }, 540);
 };
 $("save").onclick = () => download(current(), $("format").value);
+const colors = ["#e4572e", "#7b4fd6", "#1f9e89", "#b98200", "#c2397a"];
+let round = null,
+  ticker;
+function players(list) {
+  $("players").replaceChildren(
+    ...list.map(([who, note], i) => {
+      const row = document.createElement("div"),
+        avatar = document.createElement("u"),
+        label = document.createElement("span"),
+        detail = document.createElement("small");
+      row.className = "j";
+      avatar.style.background = colors[i % colors.length];
+      avatar.textContent = (
+        [...who.replace("Pessoa ", "")][0] || "?"
+      ).toUpperCase();
+      detail.textContent = note;
+      label.append(who, detail);
+      row.append("#" + (i + 1), avatar, label);
+      return row;
+    }),
+  );
+}
+function ring(value, fraction) {
+  $("ringn").textContent = value;
+  $("ring").style.setProperty("--f", Math.round(fraction * 100) + "%");
+}
+function word(text, kind = "") {
+  $("word").textContent = text;
+  $("word").className = kind || (text.length > 24 ? "long" : "");
+}
+const actions = {
+  pen: "desenhou à mão",
+  line: "traçou uma linha",
+  arrow: "traçou uma seta",
+  rect: "desenhou uma caixa",
+  circle: "desenhou uma elipse",
+  text: "escreveu um texto",
+  note: "colou uma nota",
+  erase: "apagou um objeto",
+  clear: "limpou o quadro",
+};
+// Quem já mexeu no quadro e o que foi feito, na ordem de Lamport.
+function activity() {
+  const counts = new Map([[name, 0]]);
+  for (const e of board.list) counts.set(e.name, (counts.get(e.name) || 0) + 1);
+  players(
+    [...counts].map(([who, n]) => [
+      who,
+      (who === name ? "você, " : "") + n + (n === 1 ? " ação" : " ações"),
+    ]),
+  );
+  $("chat").replaceChildren();
+  for (const e of board.list.slice(-50)) say(e.name + " " + actions[e.kind]);
+}
+function say(text, ok) {
+  const line = document.createElement("p");
+  line.textContent = text;
+  if (ok) line.className = "ok";
+  $("chat").append(line);
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+function view(state) {
+  round = state;
+  clearInterval(ticker);
+  const { stage, mode: kind, turn, players: total } = state;
+  const doing = {
+    pass: "com o aparelho",
+    draw: "desenhando",
+    guess: "chutando",
+    write: "escrevendo",
+  }[stage];
+  players(
+    Array.from({ length: total }, (_, i) => [
+      "Pessoa " + (i + 1),
+      i < turn ? "já jogou" : i === turn && doing ? doing : "aguardando",
+    ]),
+  );
+  const now = Math.min(turn + 1, total);
+  $("turn").textContent =
+    kind === 4 ? "Rodada única" : "Vez " + now + " de " + total;
+  ring(now, now / total);
+  if (stage === "draw")
+    word(
+      kind === 1 ? state.phrase : kind === 2 ? "Complete" : state.word,
+      kind === 0 || kind === 3 || kind === 4 ? "spaced" : "",
+    );
+  else if (stage === "guess") {
+    word(state.word.replace(/\p{L}/gu, "_"), "spaced");
+    const tick = () => {
+      const left = Math.max(
+        1,
+        60 - Math.floor((Date.now() - state.started) / 1000),
+      );
+      ring(left, left / 60);
+    };
+    tick();
+    ticker = setInterval(tick, 500);
+  } else if (stage === "end") word(kind === 1 ? "Álbum" : state.word);
+  else word(stage === "write" ? "Escreva" : "Próxima pessoa");
+}
 const gamesUI = games({
+  view,
+  say,
   items: current,
   clear: () => {
     game.entries.clear();
@@ -201,6 +308,11 @@ function status() {
       : mode === "lab"
         ? "Experimento • 3 participantes"
         : "Multijogador local";
+  if (mode !== "game") {
+    $("turn").textContent =
+      mode === "board" ? "Sala " + room.slice(-6) : "3 participantes";
+    $("score").textContent = "";
+  }
 }
 function event(kind, text, points, who) {
   return {
@@ -217,7 +329,7 @@ function log(text) {
   const item = document.createElement("li");
   item.textContent = text;
   $("log").prepend(item);
-  if ($("log").children.length > 4) $("log").lastChild.remove();
+  if ($("log").children.length > 30) $("log").lastChild.remove();
 }
 function commit(e, source = 0) {
   if (!book.receive(e, true)) return;
@@ -234,7 +346,9 @@ function commit(e, source = 0) {
   const batch = epoch;
   const entries = current();
   paint(panels[source], entries);
-  $("time").max = $("time").value = book.entries.size;
+  $("time").max = book.entries.size;
+  $("time").value = book.entries.size;
+  ring(book.entries.size, 1);
   $("step").textContent = book.entries.size + " / " + book.entries.size;
   const delay = Number($("latency").value);
   log("T" + e.t + " · " + e.name + " enviou " + e.kind);
@@ -392,16 +506,47 @@ function open(next) {
   document
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  clearInterval(ticker);
+  document.body.className = next;
   $("title").textContent = {
     board: "Quadro compartilhado",
     game: "Jogos de desenho",
     lab: "Dois quadros, uma sala",
   }[next];
+  word(
+    next === "lab"
+      ? "Ordem de Lamport"
+      : next === "board"
+        ? "Desenhe junto"
+        : "",
+  );
+  $("sidetitle").textContent = {
+    board: "Atividade",
+    game: "Palpites",
+    lab: "Eventos de Lamport",
+  }[next];
+  $("chat").hidden = next === "lab";
+  $("log").hidden = next !== "lab";
+  $("chat").replaceChildren();
+  $("album").replaceChildren();
+  for (const e of ["hint", "answer", "next"]) $(e).hidden = next !== "game";
+  $("message").textContent = "";
   $("boards").replaceChildren();
   $("boards").hidden = false;
   $("games").hidden = mode !== "game";
   $("network").hidden = mode !== "lab";
   $("invite").hidden = mode !== "board";
+  if (next === "lab")
+    players(
+      names.map((who, i) => [
+        who,
+        !active.includes(i)
+          ? "desconectado"
+          : i === leader
+            ? "coordenação"
+            : "participante",
+      ]),
+    );
   document.querySelector(".timeline").hidden = mode === "game";
   for (const b of ["reset", "back", "save", "format"])
     $(b).hidden = mode === "game";
@@ -454,6 +599,10 @@ $("race").onclick = () => {
     requests[0].name +
     " seleciona pelo menor ID.";
   log("T" + t + " · Seleção de " + requests[0].name);
+};
+$("theme").onclick = () => {
+  const root = document.documentElement;
+  root.dataset.t = root.dataset.t === "dark" ? "light" : "dark";
 };
 $("latency").oninput = (e) => ($("ms").textContent = e.target.value + " ms");
 for (const b of document.querySelectorAll("nav button"))
