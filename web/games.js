@@ -22,7 +22,7 @@ const words = [
   "cachoeira",
   "bicicleta",
 ];
-export function games({ clear, items, cover }) {
+export function games({ clear, items, cover, view, say }) {
   let stage = "",
     mode,
     players,
@@ -31,6 +31,16 @@ export function games({ clear, items, cover }) {
     chain = [],
     points = 0,
     started;
+  const show = () =>
+    view({
+      stage,
+      mode,
+      turn,
+      players,
+      word,
+      phrase: mode === 1 ? chain.at(-1) : "",
+      started,
+    });
   const msg = (hint, label = "", input = "") => {
     $("hint").textContent = hint;
     $("next").textContent = label;
@@ -39,6 +49,7 @@ export function games({ clear, items, cover }) {
     $("answer").placeholder = input;
     $("answer").value = "";
     $("message").textContent = "";
+    show();
   };
   function finish(text) {
     stage = "end";
@@ -74,6 +85,9 @@ export function games({ clear, items, cover }) {
     chain = [];
     word = words[Math.floor(Math.random() * words.length)];
     $("album").replaceChildren();
+    $("chat").replaceChildren();
+    stage = "";
+    started = undefined;
     clear();
     pass();
   }
@@ -127,6 +141,8 @@ export function games({ clear, items, cover }) {
       if (!value) return;
       if (stage === "guess") {
         if (normalize(value) !== normalize(word)) {
+          say("Pessoa " + (turn + 1) + ": " + value);
+          $("answer").value = "";
           $("message").textContent = "Tente outra vez.";
           return;
         }
@@ -136,16 +152,20 @@ export function games({ clear, items, cover }) {
         );
         points += gain;
         $("score").textContent = points + " pontos";
+        say("Pessoa " + (turn + 1) + ": " + value);
+        say("Pessoa " + (turn + 1) + " acertou!", true);
         finish("Acertou! +" + gain + " pontos. A palavra era " + word + ".");
         return;
       }
       chain.push(value);
+      say("Pessoa " + (turn + 1) + " escreveu a frase", true);
     } else if (stage === "draw") {
       if (!items().length) {
         $("message").textContent = "Faça um desenho primeiro.";
         return;
       }
       chain.push(items());
+      say("Pessoa " + (turn + 1) + " entregou o desenho", true);
     }
     if (++turn === players || mode === 4)
       finish("Rodada concluída. Veja como ficou.");

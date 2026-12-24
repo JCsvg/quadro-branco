@@ -130,7 +130,7 @@ export function toolbar(settings) {
     ["note", "Nota", "M3 3h18v12l-6 6H3zM15 21v-6h6"],
     ["erase", "Borracha", "M3 14L14 3l7 7-10 10H9zM8 9l8 8M10 20h11"],
   ];
-  function button(key, value, label) {
+  function button(key, value, label, parent = "tools") {
     const el = document.createElement("button");
     el.title = label;
     el.setAttribute("aria-label", label);
@@ -138,10 +138,10 @@ export function toolbar(settings) {
     el.ariaPressed = String(settings[key] === value);
     el.onclick = () => {
       settings[key] = value;
-      for (const b of $("tools").querySelectorAll("button"))
-        if (b.dataset.key === key) b.ariaPressed = String(el === b);
+      for (const b of $(parent).querySelectorAll("button"))
+        b.ariaPressed = String(el === b);
     };
-    $("tools").append(el);
+    $(parent).append(el);
     return el;
   }
   for (const [id, name, d] of icons) {
@@ -157,22 +157,27 @@ export function toolbar(settings) {
     span.textContent = name;
     b.append(icon, span);
   }
-  const size = document.createElement("select");
-  size.setAttribute("aria-label", "Espessura");
+  const size = $("size");
   for (const n of [2, 4, 8, 14])
-    size.add(new Option(n + " px", n, false, n === 4));
+    size.add(new Option(n + " px", n, false, n === settings.size));
   size.onchange = () => (settings.size = Number(size.value));
-  $("tools").append(size);
   for (const [color, name] of Object.entries({
-    "#1c1d21": "Preto",
-    "#1c49c2": "Azul",
-    "#d2302c": "Vermelho",
-    "#14804a": "Verde",
-    "#e8720c": "Laranja",
-    "#7a35a8": "Roxo",
-  })) {
-    const b = button("color", color, name);
-    b.style.setProperty("--c", color);
-    b.className = "color";
-  }
+    "#000000": "Preto",
+    "#ffffff": "Branco",
+    "#888888": "Cinza",
+    "#ee3333": "Vermelho",
+    "#ff8800": "Laranja",
+    "#ffdd00": "Amarelo",
+    "#33aa33": "Verde",
+    "#00aaee": "Azul-claro",
+    "#2244cc": "Azul",
+    "#8822cc": "Roxo",
+    "#ee66aa": "Rosa",
+    "#885522": "Marrom",
+    "#555555": "Cinza-escuro",
+    "#bbbbbb": "Cinza-claro",
+    "#770000": "Vinho",
+    "#006644": "Verde-escuro",
+  }))
+    button("color", color, name, "colors").style.setProperty("--c", color);
 }
